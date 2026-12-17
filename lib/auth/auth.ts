@@ -4,10 +4,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { initializeUserBoard } from "../init-user-board";
 import clientPromise from "../mongodb-client";
+import { MONGODB_DB_NAME } from "../db-name";
 
 // Get the resolved MongoClient and target the database
 const client = await clientPromise;
-const db = client.db("kanban");
+const db = client.db(MONGODB_DB_NAME);
 
 export const auth = betterAuth({
   database: mongodbAdapter(db),

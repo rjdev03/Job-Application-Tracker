@@ -110,8 +110,11 @@ export function useBoard(initialBoard?: Board | null) {
       color,
     });
 
-    if (res.data) {
-      setColumns((prev) => [...prev, { ...res.data, jobApplications: [] }]);
+    if ("data" in res) {
+      setColumns((prev) => [
+        ...prev,
+        { ...res.data, jobApplications: [] },
+      ]);
     }
     return res;
   }

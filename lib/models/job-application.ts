@@ -41,18 +41,15 @@ const JobApplicationSchema = new Schema<IJobApplication>(
       type: Schema.Types.ObjectId,
       ref: "Column",
       required: true,
-      index: true,
     },
     boardId: {
       type: Schema.Types.ObjectId,
       ref: "Board",
       required: true,
-      index: true,
     },
     userId: {
       type: String,
       required: true,
-      index: true,
     },
     order: {
       type: Number,
@@ -82,6 +79,20 @@ const JobApplicationSchema = new Schema<IJobApplication>(
   },
   {
     timestamps: true,
+  }
+);
+
+// Supports column-scoped filtering and ordering.
+JobApplicationSchema.index(
+  {
+    columnId: 1,
+    boardId: 1,
+    userId: 1,
+    order: 1,
+    _id: 1,
+  },
+  {
+    name: "columnId_1_boardId_1_userId_1_order_1__id_1",
   }
 );
 

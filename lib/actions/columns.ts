@@ -4,136 +4,324 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "../auth/auth";
 import connectDB from "../db";
 import { Board, Column, JobApplication } from "../models";
-
-interface CreateColumnInput {
-  boardId: string;
-  name: string;
-  color?: string;
-}
-
-interface UpdateColumnInput {
-  name?: string;
-  color?: string;
-}
+import {
+  createColumnSchema,
+  updateColumnSchema,
+  type CreateColumnInput,
+  type UpdateColumnInput,
+} from "@/lib/validation/column";
+import { objectIdSchema } from "@/lib/validation/job-application";
 
 export async function createColumn(data: CreateColumnInput) {
+  const parsed = createColumnSchema.safeParse(data);
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid column data",
+    };
+  }
+
+  const validatedData = parsed.data;
+
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    const { boardId, name, color = "cyan" } = data;
-    if (!boardId || !name?.trim()) {
-      return { error: "Column name is required" };
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
+
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        const { boardId, name, color = "cyan" } = validatedData;
+
+        // Verify that the current user owns the board.
+        const board = await Board.findOne({
+          _id: boardId,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!board) {
+          return { error: "Board not found or access denied" };
+        }
+
+        // Determine the next column order.
+        const lastColumn = await Column.findOne({ boardId })
+          .sort({ order: -1 })
+          .select("order")
+          .session(dbSession)
+          .lean<{ order: number }>();
+
+        const nextOrder = lastColumn ? lastColumn.order + 1 : 0;
+
+        // Create the column.
+        const [column] = await Column.create(
+          [
+            {
+              name,
+              boardId,
+              order: nextOrder,
+              color,
+              jobApplications: [],
+            },
+          ],
+          { session: dbSession }
+        );
+
+        // Add the column reference to its board.
+        const boardUpdate = await Board.updateOne(
+          {
+            _id: boardId,
+            userId: session.user.id,
+          },
+          {
+            $addToSet: { columns: column._id },
+          },
+          { session: dbSession }
+        );
+
+        if (boardUpdate.matchedCount !== 1) {
+          throw new Error("Failed to update board");
+        }
+
+        return {
+          data: JSON.parse(JSON.stringify(column)),
+        };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    await connectDB();
-
-    // Verify user owns the board
-    const board = await Board.findOne({ _id: boardId, userId: session.user.id });
-    if (!board) {
-      return { error: "Board not found or access denied" };
-    }
-
-    // Find the next order value
-    const lastColumn = await Column.findOne({ boardId }).sort({ order: -1 }).select("order").lean<{ order: number }>();
-    const nextOrder = lastColumn ? lastColumn.order + 1 : 0;
-
-    const column = await Column.create({
-      name: name.trim(),
-      boardId,
-      order: nextOrder,
-      color,
-      jobApplications: [],
-    });
-
-    await Board.findByIdAndUpdate(boardId, {
-      $push: { columns: column._id },
-    });
-
-    revalidatePath("/dashboard");
-    return { data: JSON.parse(JSON.stringify(column)) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to create column" };
+    console.error("Failed to create column:", error);
+    return { error: "Failed to create column" };
   }
 }
 
-export async function updateColumn(columnId: string, boardId: string, updates: UpdateColumnInput) {
+export async function updateColumn(
+  columnId: string,
+  boardId: string,
+  updates: UpdateColumnInput
+) {
+  const parsedColumnId = objectIdSchema.safeParse(columnId);
+  const parsedBoardId = objectIdSchema.safeParse(boardId);
+
+  if (!parsedColumnId.success || !parsedBoardId.success) {
+    return { error: "Invalid column or board ID" };
+  }
+
+  const parsedUpdates = updateColumnSchema.safeParse(updates);
+
+  if (!parsedUpdates.success) {
+    return {
+      error: parsedUpdates.error.issues[0]?.message ?? "Invalid column update",
+    };
+  }
+
+  const validatedUpdates = parsedUpdates.data;
+
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    if (!columnId || !boardId) {
-      return { error: "Missing required parameters" };
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
+
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        // Verify that the board belongs to the current user.
+        const board = await Board.findOne({
+          _id: parsedBoardId.data,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!board) {
+          return { error: "Board not found or access denied" };
+        }
+
+        // Update only a column belonging to this board.
+        const updatedColumn = await Column.findOneAndUpdate(
+          {
+            _id: parsedColumnId.data,
+            boardId: parsedBoardId.data,
+          },
+          {
+            $set: validatedUpdates,
+          },
+          {
+            new: true,
+            runValidators: true,
+            session: dbSession,
+          }
+        );
+
+        if (!updatedColumn) {
+          return { error: "Column not found" };
+        }
+
+        return {
+          data: JSON.parse(JSON.stringify(updatedColumn)),
+        };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    await connectDB();
-
-    // Verify board belongs to the user
-    const board = await Board.findOne({ _id: boardId, userId: session.user.id });
-    if (!board) {
-      return { error: "Board not found or access denied" };
-    }
-
-    const allowedUpdates: Partial<UpdateColumnInput> = {};
-    if (updates.name !== undefined && updates.name.trim().length > 0) {
-      allowedUpdates.name = updates.name.trim();
-    }
-    if (updates.color !== undefined) {
-      allowedUpdates.color = updates.color;
-    }
-
-    const updatedColumn = await Column.findOneAndUpdate(
-      { _id: columnId, boardId },
-      { $set: allowedUpdates },
-      { new: true, runValidators: true }
-    );
-
-    if (!updatedColumn) {
-      return { error: "Column not found" };
-    }
-
-    revalidatePath("/dashboard");
-    return { data: JSON.parse(JSON.stringify(updatedColumn)) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to update column" };
+    console.error("Failed to update column:", error);
+    return { error: "Failed to update column" };
   }
 }
 
 export async function deleteColumn(columnId: string, boardId: string) {
+  const parsedColumnId = objectIdSchema.safeParse(columnId);
+  const parsedBoardId = objectIdSchema.safeParse(boardId);
+
+  if (!parsedColumnId.success || !parsedBoardId.success) {
+    return { error: "Invalid column or board ID" };
+  }
+
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    await connectDB();
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
 
-    const board = await Board.findOne({ _id: boardId, userId: session.user.id });
-    if (!board) {
-      return { error: "Board not found or access denied" };
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        const validatedColumnId = parsedColumnId.data;
+        const validatedBoardId = parsedBoardId.data;
+
+        // Verify that the board belongs to the current user.
+        const board = await Board.findOne({
+          _id: validatedBoardId,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!board) {
+          return { error: "Board not found or access denied" };
+        }
+
+        // Verify that the column belongs to this board.
+        const column = await Column.findOne({
+          _id: validatedColumnId,
+          boardId: validatedBoardId,
+        }).session(dbSession);
+
+        if (!column) {
+          return { error: "Column not found or access denied" };
+        }
+
+         // Find every application referencing this column.
+        const applications = await JobApplication.find({
+          columnId: validatedColumnId,
+        })
+        .select("_id userId boardId")
+        .session(dbSession)
+        .lean();
+
+        // Ensure every application belongs to the authenticated user and board.
+        const hasInvalidApplication = applications.some(
+          (application) =>
+            application.userId !== session.user.id ||
+          String(application.boardId) !== String(validatedBoardId)
+        );
+
+        if (hasInvalidApplication) {
+          throw new Error(
+            "Column contains applications with inconsistent ownership or board references"
+          );
+        }
+
+        // Delete all verified applications.
+        await JobApplication.deleteMany(
+          {
+            columnId: validatedColumnId,
+            userId: session.user.id,
+            boardId: validatedBoardId,
+          },
+          { session: dbSession }
+        );
+
+        // Delete the column itself.
+        const columnDeletion = await Column.deleteOne(
+          {
+            _id: validatedColumnId,
+            boardId: validatedBoardId,
+          },
+          { session: dbSession }
+        );
+
+        if (columnDeletion.deletedCount !== 1) {
+          throw new Error("Failed to delete column");
+        }
+
+        // Remove the column reference from the board.
+        const boardUpdate = await Board.updateOne(
+          {
+            _id: validatedBoardId,
+            userId: session.user.id,
+          },
+          {
+            $pull: { columns: validatedColumnId },
+          },
+          { session: dbSession }
+        );
+
+        if (boardUpdate.matchedCount !== 1) {
+          throw new Error("Failed to update board");
+        }
+
+        return { success: true };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    const column = await Column.findOne({ _id: columnId, boardId });
-    if (!column) {
-      return { error: "Column not found or access denied" };
-    }
-
-    // Delete all job applications in this column
-    await JobApplication.deleteMany({ columnId, userId: session.user.id });
-    await Column.deleteOne({ _id: columnId, boardId });
-    await Board.updateOne(
-      { _id: boardId, userId: session.user.id },
-      { $pull: { columns: columnId } }
-    );
-
-    revalidatePath("/dashboard");
-    return { success: true };
   } catch (error) {
     console.error("Failed to delete column:", error);
-    return { error: error instanceof Error ? error.message : "Failed to delete column" };
+    return { error: "Failed to delete column" };
   }
 }

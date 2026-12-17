@@ -4,296 +4,618 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "../auth/auth";
 import connectDB from "../db";
 import { Board, Column, JobApplication } from "../models";
+import { lockColumnOrder } from "./column-order-lock";
+import {
+  createJobApplicationSchema,
+  updateJobApplicationSchema,
+  objectIdSchema,
+  type CreateJobApplicationInput,
+  type UpdateJobApplicationInput,
+} from "@/lib/validation/job-application";
 
-interface JobApplicationData {
-  company: string;
-  position: string;
-  location?: string;
-  notes?: string;
-  salary?: string;
-  jobUrl?: string;
-  columnId: string;
-  boardId: string;
-  tags?: string[];
-  description?: string;
-}
+export async function createJobApplication(data: CreateJobApplicationInput) {
+  const parsed = createJobApplicationSchema.safeParse(data);
 
-interface UpdateJobApplicationInput {
-  company?: string;
-  position?: string;
-  location?: string;
-  notes?: string;
-  salary?: string;
-  jobUrl?: string;
-  columnId?: string;
-  order?: number;
-  tags?: string[];
-  description?: string;
-}
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Invalid job application data",
+    };
+  }
 
-export async function createJobApplication(data: JobApplicationData) {
+  const validatedData = parsed.data;
+
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    await connectDB();
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
 
-    const {
-      company,
-      position,
-      location,
-      notes,
-      salary,
-      jobUrl,
-      columnId,
-      boardId,
-      tags,
-      description,
-    } = data;
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        const {
+          company,
+          position,
+          location,
+          notes,
+          salary,
+          jobUrl,
+          columnId,
+          boardId,
+          tags,
+          description,
+        } = validatedData;
 
-    if (!company || !position || !columnId || !boardId) {
-      return { error: "Missing required fields" };
+        const board = await Board.findOne({
+          _id: boardId,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!board) {
+          return { error: "Board not found or access denied" };
+        }
+
+        const column = await Column.findOne({
+          _id: columnId,
+          boardId,
+        }).session(dbSession);
+
+        if (!column) {
+          return { error: "Column not found" };
+        }
+
+        // Serialize ordering operations for this column.
+        const locked = await lockColumnOrder(
+          columnId,
+          boardId,
+          dbSession
+        );
+
+        if (!locked) {
+          throw new Error("Failed to lock column ordering");
+        }
+
+        const maxOrderJob = await JobApplication.findOne({
+          columnId,
+          boardId,
+          userId: session.user.id,
+        })
+          .sort({ order: -1 })
+          .select("order")
+          .session(dbSession)
+          .lean<{ order: number }>();
+
+        const nextOrder = maxOrderJob
+          ? maxOrderJob.order + 100
+          : 0;
+
+        const [jobApplication] = await JobApplication.create(
+          [
+            {
+              company,
+              position,
+              location,
+              notes,
+              salary,
+              jobUrl,
+              columnId,
+              boardId,
+              userId: session.user.id,
+              tags: tags || [],
+              description,
+              status: "applied",
+              order: nextOrder,
+            },
+          ],
+          { session: dbSession }
+        );
+
+        const columnUpdate = await Column.updateOne(
+          {
+            _id: columnId,
+            boardId,
+          },
+          {
+            $addToSet: {
+              jobApplications: jobApplication._id,
+            },
+          },
+          { session: dbSession }
+        );
+
+        if (columnUpdate.matchedCount !== 1) {
+          throw new Error("Failed to update column");
+        }
+
+        return {
+          data: JSON.parse(JSON.stringify(jobApplication)),
+        };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    // Verify board belongs to the user
-    const board = await Board.findOne({ _id: boardId, userId: session.user.id });
-    if (!board) {
-      return { error: "Board not found or access denied" };
-    }
-
-    // Verify column belongs to board
-    const column = await Column.findOne({ _id: columnId, boardId });
-    if (!column) {
-      return { error: "Column not found" };
-    }
-
-    const maxOrderJob = await JobApplication.findOne({ columnId })
-      .sort({ order: -1 })
-      .select("order")
-      .lean<{ order: number }>();
-
-    const nextOrder = maxOrderJob ? maxOrderJob.order + 100 : 0;
-
-    const jobApplication = await JobApplication.create({
-      company,
-      position,
-      location,
-      notes,
-      salary,
-      jobUrl,
-      columnId,
-      boardId,
-      userId: session.user.id,
-      tags: tags || [],
-      description,
-      status: "applied",
-      order: nextOrder,
-    });
-
-    await Column.findByIdAndUpdate(columnId, {
-      $push: { jobApplications: jobApplication._id },
-    });
-
-    revalidatePath("/dashboard");
-    return { data: JSON.parse(JSON.stringify(jobApplication)) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to create application" };
+    console.error("Failed to create job application:", error);
+    return { error: "Failed to create application" };
   }
 }
 
-export async function updateJobApplication(id: string, updates: UpdateJobApplicationInput) {
+export async function updateJobApplication(
+  id: string,
+  updates: UpdateJobApplicationInput
+) {
+  const parsedId = objectIdSchema.safeParse(id);
+
+  if (!parsedId.success) {
+    return { error: "Invalid job application ID" };
+  }
+
+  const parsedUpdates = updateJobApplicationSchema.safeParse(updates);
+
+  if (!parsedUpdates.success) {
+    return {
+      error: parsedUpdates.error.issues[0]?.message ?? "Invalid update data",
+    };
+  }
+
+  const validatedId = parsedId.data;
+  const validatedUpdates = parsedUpdates.data;
+
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    await connectDB();
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
 
-    // Atomic ownership check
-    const jobApplication = await JobApplication.findOne({ _id: id, userId: session.user.id });
-    if (!jobApplication) {
-      return { error: "Job application not found or access denied" };
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        const jobApplication = await JobApplication.findOne({
+          _id: validatedId,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!jobApplication) {
+          return {
+            error: "Job application not found or access denied",
+          };
+        }
+
+        const { columnId, order, ...rawFields } = validatedUpdates;
+
+        const allowedUpdates: Record<string, unknown> = {
+          ...rawFields,
+        };
+
+        const currentColumnId = jobApplication.columnId.toString();
+        const newColumnId = columnId?.toString();
+
+        const isMovingToDifferentColumn =
+          newColumnId !== undefined &&
+          newColumnId !== currentColumnId;
+
+        if (isMovingToDifferentColumn && newColumnId) {
+          const targetColumn = await Column.findById(newColumnId)
+            .session(dbSession);
+
+          if (!targetColumn) {
+            return { error: "Target column not found" };
+          }
+
+          const targetBoard = await Board.findOne({
+            _id: targetColumn.boardId,
+            userId: session.user.id,
+          }).session(dbSession);
+
+          if (!targetBoard) {
+            return { error: "Access denied to target column" };
+          }
+
+          // Lock both columns in a deterministic order to reduce
+          // the possibility of deadlocks between opposite-direction moves.
+          const columnsToLock = [
+            {
+              columnId: jobApplication.columnId,
+              boardId: jobApplication.boardId,
+            },
+            {
+              columnId: targetColumn._id,
+              boardId: targetColumn.boardId,
+            },
+          ].sort((a, b) =>
+            a.columnId.toString().localeCompare(b.columnId.toString())
+          );
+
+          for (const column of columnsToLock) {
+            const locked = await lockColumnOrder(
+              column.columnId,
+              column.boardId,
+              dbSession
+            );
+
+            if (!locked) {
+              throw new Error("Failed to lock column ordering");
+            }
+          }
+
+          // Read the target ordering only after acquiring its lock.
+          const jobsInTargetColumn = await JobApplication.find({
+            columnId: newColumnId,
+            boardId: targetColumn.boardId,
+            userId: session.user.id,
+          })
+            .sort({ order: 1, _id: 1 })
+            .session(dbSession)
+            .lean();
+
+          const targetPosition =
+            order === undefined
+              ? jobsInTargetColumn.length
+              : Math.max(
+                  0,
+                  Math.min(order, jobsInTargetColumn.length)
+                );
+
+          jobsInTargetColumn.splice(targetPosition, 0, {
+            _id: jobApplication._id,
+            order: 0,
+          } as (typeof jobsInTargetColumn)[number]);
+
+          const targetBulkOps = jobsInTargetColumn.map(
+            (job, index) => ({
+              updateOne: {
+                filter: {
+                  _id: job._id,
+                  userId: session.user.id,
+                },
+                update: {
+                  $set: { order: index * 100 },
+                },
+              },
+            })
+          );
+
+          if (targetBulkOps.length > 0) {
+            await JobApplication.bulkWrite(targetBulkOps, {
+              session: dbSession,
+            });
+          }
+
+          const oldColumnUpdate = await Column.updateOne(
+            {
+              _id: jobApplication.columnId,
+              boardId: jobApplication.boardId,
+            },
+            {
+              $pull: { jobApplications: jobApplication._id },
+            },
+            { session: dbSession }
+          );
+
+          if (oldColumnUpdate.matchedCount !== 1) {
+            throw new Error("Failed to update previous column");
+          }
+
+          const targetColumnUpdate = await Column.updateOne(
+            {
+              _id: targetColumn._id,
+              boardId: targetColumn.boardId,
+            },
+            {
+              $addToSet: { jobApplications: jobApplication._id },
+            },
+            { session: dbSession }
+          );
+
+          if (targetColumnUpdate.matchedCount !== 1) {
+            throw new Error("Failed to update target column");
+          }
+
+          allowedUpdates.columnId = targetColumn._id;
+          allowedUpdates.boardId = targetColumn.boardId;
+          allowedUpdates.order = targetPosition * 100;
+
+          // Update the moved application before reading the source
+          // column so it is excluded from the remaining applications.
+          const updated = await JobApplication.findOneAndUpdate(
+            {
+              _id: validatedId,
+              userId: session.user.id,
+            },
+            {
+              $set: allowedUpdates,
+            },
+            {
+              returnDocument: "after",
+              runValidators: true,
+              session: dbSession,
+            }
+          );
+
+          if (!updated) {
+            throw new Error("Failed to update job application");
+          }
+
+          // Compact the source column after removing the application.
+          const remainingSourceJobs = await JobApplication.find({
+            columnId: currentColumnId,
+            boardId: jobApplication.boardId,
+            userId: session.user.id,
+          })
+            .sort({ order: 1, _id: 1 })
+            .session(dbSession)
+            .lean();
+
+          const sourceBulkOps = remainingSourceJobs.map(
+            (job, index) => ({
+              updateOne: {
+                filter: {
+                  _id: job._id,
+                  userId: session.user.id,
+                },
+                update: {
+                  $set: { order: index * 100 },
+                },
+              },
+            })
+          );
+
+          if (sourceBulkOps.length > 0) {
+            await JobApplication.bulkWrite(sourceBulkOps, {
+              session: dbSession,
+            });
+          }
+
+          return {
+            data: JSON.parse(JSON.stringify(updated)),
+          };
+        }
+
+        if (order !== undefined) {
+          // Reordering within the same column also requires a lock.
+          const locked = await lockColumnOrder(
+            jobApplication.columnId,
+            jobApplication.boardId,
+            dbSession
+          );
+
+          if (!locked) {
+            throw new Error("Failed to lock column ordering");
+          }
+
+          const jobsInCurrentColumn = await JobApplication.find({
+            columnId: currentColumnId,
+            boardId: jobApplication.boardId,
+            userId: session.user.id,
+          })
+            .sort({ order: 1, _id: 1 })
+            .session(dbSession)
+            .lean();
+
+          const currentPosition = jobsInCurrentColumn.findIndex(
+            (job) => job._id.toString() === validatedId
+          );
+
+          if (currentPosition === -1) {
+            throw new Error("Application missing from its column");
+          }
+
+          const [currentJob] = jobsInCurrentColumn.splice(
+            currentPosition,
+            1
+          );
+
+          const targetPosition = Math.max(
+            0,
+            Math.min(order, jobsInCurrentColumn.length)
+          );
+
+          jobsInCurrentColumn.splice(targetPosition, 0, currentJob);
+
+          const reorderBulkOps = jobsInCurrentColumn.map(
+            (job, index) => ({
+              updateOne: {
+                filter: {
+                  _id: job._id,
+                  userId: session.user.id,
+                },
+                update: {
+                  $set: { order: index * 100 },
+                },
+              },
+            })
+          );
+
+          if (reorderBulkOps.length > 0) {
+            await JobApplication.bulkWrite(reorderBulkOps, {
+              session: dbSession,
+            });
+          }
+
+          allowedUpdates.order = targetPosition * 100;
+        }
+
+        const updated = await JobApplication.findOneAndUpdate(
+          {
+            _id: validatedId,
+            userId: session.user.id,
+          },
+          {
+            $set: allowedUpdates,
+          },
+          {
+            returnDocument: "after",
+            runValidators: true,
+            session: dbSession,
+          }
+        );
+
+        if (!updated) {
+          throw new Error("Failed to update job application");
+        }
+
+        return {
+          data: JSON.parse(JSON.stringify(updated)),
+        };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    const { columnId, order, ...rawFields } = updates;
-
-    // Field Whitelisting
-    const allowedUpdates: Partial<UpdateJobApplicationInput> = {};
-    if (rawFields.company !== undefined) allowedUpdates.company = rawFields.company;
-    if (rawFields.position !== undefined) allowedUpdates.position = rawFields.position;
-    if (rawFields.location !== undefined) allowedUpdates.location = rawFields.location;
-    if (rawFields.notes !== undefined) allowedUpdates.notes = rawFields.notes;
-    if (rawFields.salary !== undefined) allowedUpdates.salary = rawFields.salary;
-    if (rawFields.jobUrl !== undefined) allowedUpdates.jobUrl = rawFields.jobUrl;
-    if (rawFields.tags !== undefined) allowedUpdates.tags = rawFields.tags;
-    if (rawFields.description !== undefined) allowedUpdates.description = rawFields.description;
-
-    const currentColumnId = jobApplication.columnId.toString();
-    const newColumnId = columnId?.toString();
-    const isMovingToDifferentColumn = newColumnId && newColumnId !== currentColumnId;
-
-    if (isMovingToDifferentColumn) {
-      // Validate target column ownership via Board hierarchy
-      const targetColumn = await Column.findById(newColumnId);
-      if (!targetColumn) {
-        return { error: "Target column not found" };
-      }
-
-      const targetBoard = await Board.findOne({ _id: targetColumn.boardId, userId: session.user.id });
-      if (!targetBoard) {
-        return { error: "Access denied to target column" };
-      }
-
-      await Column.findByIdAndUpdate(currentColumnId, { $pull: { jobApplications: id } });
-
-      const jobsInTargetColumn = await JobApplication.find({
-        columnId: newColumnId,
-        _id: { $ne: id },
-      })
-        .sort({ order: 1 })
-        .lean<{ _id: string; order: number }[]>();
-
-      let newOrderValue: number;
-
-      if (order !== undefined && order !== null) {
-        newOrderValue = order * 100;
-        const jobsThatNeedToShift = jobsInTargetColumn.slice(order);
-
-        if (jobsThatNeedToShift.length > 0) {
-          const bulkOps = jobsThatNeedToShift.map((job) => ({
-            updateOne: {
-              filter: { _id: job._id },
-              update: { $set: { order: job.order + 100 } },
-            },
-          }));
-          await JobApplication.bulkWrite(bulkOps);
-        }
-      } else {
-        const lastJobOrder = jobsInTargetColumn[jobsInTargetColumn.length - 1]?.order ?? -100;
-        newOrderValue = lastJobOrder + 100;
-      }
-
-      allowedUpdates.columnId = newColumnId;
-      allowedUpdates.order = newOrderValue;
-
-      await Column.findByIdAndUpdate(newColumnId, { $push: { jobApplications: id } });
-    } else if (order !== undefined && order !== null) {
-      // Reordering within the same column
-      const otherJobsInColumn = await JobApplication.find({
-        columnId: currentColumnId,
-        _id: { $ne: id },
-      })
-        .sort({ order: 1 })
-        .lean<{ _id: string; order: number }[]>();
-
-      const currentJobOrder = jobApplication.order || 0;
-      const currentPositionIndex = otherJobsInColumn.findIndex((job) => job.order > currentJobOrder);
-      const oldPositionIndex = currentPositionIndex === -1 ? otherJobsInColumn.length : currentPositionIndex;
-
-      const newOrderValue = order * 100;
-
-      if (order < oldPositionIndex) {
-        const jobsToShiftDown = otherJobsInColumn.slice(order, oldPositionIndex);
-        if (jobsToShiftDown.length > 0) {
-          const bulkOps = jobsToShiftDown.map((job) => ({
-            updateOne: {
-              filter: { _id: job._id },
-              update: { $set: { order: job.order + 100 } },
-            },
-          }));
-          await JobApplication.bulkWrite(bulkOps);
-        }
-      } else if (order > oldPositionIndex) {
-        const jobsToShiftUp = otherJobsInColumn.slice(oldPositionIndex, order);
-        if (jobsToShiftUp.length > 0) {
-          const bulkOps = jobsToShiftUp.map((job) => ({
-            updateOne: {
-              filter: { _id: job._id },
-              update: { $set: { order: Math.max(0, job.order - 100) } },
-            },
-          }));
-          await JobApplication.bulkWrite(bulkOps);
-        }
-      }
-
-      allowedUpdates.order = newOrderValue;
-    }
-
-    const updated = await JobApplication.findOneAndUpdate(
-      { _id: id, userId: session.user.id },
-      { $set: allowedUpdates },
-      { new: true, runValidators: true }
-    );
-
-    revalidatePath("/dashboard");
-    return { data: JSON.parse(JSON.stringify(updated)) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to update application" };
+    console.error("Failed to update job application:", error);
+    return { error: "Failed to update application" };
   }
 }
 
 export async function deleteJobApplication(id: string) {
-  try {
-    const session = await getSession();
-    if (!session?.user) {
-      return { error: "Unauthorized" };
-    }
+  const parsedId = objectIdSchema.safeParse(id);
 
-    await connectDB();
-
-    const deletedJob = await JobApplication.findOneAndDelete({
-      _id: id,
-      userId: session.user.id,
-    });
-
-    if (!deletedJob) {
-      return { error: "Job application not found or access denied" };
-    }
-
-    await Column.findByIdAndUpdate(deletedJob.columnId, {
-      $pull: { jobApplications: id },
-    });
-
-    revalidatePath("/dashboard");
-    return { success: true };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to delete application" };
+  if (!parsedId.success) {
+    return { error: "Invalid job application ID" };
   }
-}
 
-export async function deleteColumn(columnId: string, boardId: string) {
   try {
     const session = await getSession();
+
     if (!session?.user) {
       return { error: "Unauthorized" };
     }
 
-    await connectDB();
+    const mongoose = await connectDB();
+    const dbSession = await mongoose.startSession();
 
-    const board = await Board.findOne({ _id: boardId, userId: session.user.id });
-    if (!board) {
-      return { error: "Board not found or access denied" };
+    try {
+      const result = await dbSession.withTransaction(async () => {
+        const jobApplication = await JobApplication.findOne({
+          _id: parsedId.data,
+          userId: session.user.id,
+        }).session(dbSession);
+
+        if (!jobApplication) {
+          return {
+            error: "Job application not found or access denied",
+          };
+        }
+
+        const locked = await lockColumnOrder(
+          jobApplication.columnId,
+          jobApplication.boardId,
+          dbSession
+        );
+
+        if (!locked) {
+          throw new Error("Failed to lock column ordering");
+        }
+
+        const deletedJob = await JobApplication.findOneAndDelete(
+          {
+            _id: parsedId.data,
+            userId: session.user.id,
+          },
+          {
+            session: dbSession,
+          }
+        );
+
+        if (!deletedJob) {
+          throw new Error("Failed to delete job application");
+        }
+
+        const columnUpdate = await Column.updateOne(
+          {
+            _id: jobApplication.columnId,
+            boardId: jobApplication.boardId,
+          },
+          {
+            $pull: {
+              jobApplications: parsedId.data,
+            },
+          },
+          {
+            session: dbSession,
+          }
+        );
+
+        if (columnUpdate.matchedCount !== 1) {
+          throw new Error("Failed to update column after deletion");
+        }
+
+        // Compact the remaining applications after deletion.
+        const remainingJobs = await JobApplication.find({
+          columnId: jobApplication.columnId,
+          boardId: jobApplication.boardId,
+          userId: session.user.id,
+        })
+          .sort({ order: 1, _id: 1 })
+          .session(dbSession)
+          .lean();
+
+        const reorderBulkOps = remainingJobs.map(
+          (job, index) => ({
+            updateOne: {
+              filter: {
+                _id: job._id,
+                userId: session.user.id,
+              },
+              update: {
+                $set: { order: index * 100 },
+              },
+            },
+          })
+        );
+
+        if (reorderBulkOps.length > 0) {
+          await JobApplication.bulkWrite(reorderBulkOps, {
+            session: dbSession,
+          });
+        }
+
+        return { success: true };
+      });
+
+      if (!result) {
+        return { error: "Transaction failed" };
+      }
+
+      if ("error" in result) {
+        return result;
+      }
+
+      revalidatePath("/dashboard");
+      return result;
+    } finally {
+      await dbSession.endSession();
     }
-
-    const column = await Column.findOne({ _id: columnId, boardId });
-    if (!column) {
-      return { error: "Column not found or access denied" };
-    }
-
-    await JobApplication.deleteMany({ columnId, userId: session.user.id });
-    await Column.deleteOne({ _id: columnId, boardId });
-    await Board.updateOne(
-      { _id: boardId, userId: session.user.id },
-      { $pull: { columns: columnId } }
-    );
-
-    revalidatePath("/dashboard");
-    return { success: true };
   } catch (error) {
-    console.error("Failed to delete column:", error);
-    return { error: error instanceof Error ? error.message : "Failed to delete column" };
+    console.error("Failed to delete job application:", error);
+    return { error: "Failed to delete application" };
   }
 }

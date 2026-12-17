@@ -1,7 +1,9 @@
 import KanbanBoard from "@/components/kanban-board";
 import { getSession } from "@/lib/auth/auth";
 import connectDB from "@/lib/db";
-import { Board as BoardModel } from "@/lib/models"; 
+import { Board as BoardModel } from "@/lib/models";
+import ColumnModel from "@/lib/models/column";
+import JobApplicationModel from "@/lib/models/job-application";
 import { Board } from "@/lib/models/models.types"; 
 import { initializeUserBoard } from "@/lib/init-user-board";
 import { redirect } from "next/navigation";
@@ -10,17 +12,65 @@ import { AlertCircle } from "lucide-react";
 
 async function getBoardByUserId(userId: string): Promise<Board | null> {
   await connectDB();
+
+  // Retrieve the user's board.
   const boardDoc = await BoardModel.findOne({ userId })
     .sort({ updatedAt: -1 })
-    .populate({
-      path: "columns",
-      populate: { path: "jobApplications" },
-    })
     .lean();
 
-  if (!boardDoc) return null;
-  
-  return JSON.parse(JSON.stringify(boardDoc)) as Board;
+  if (!boardDoc) {
+    return null;
+  }
+
+  // Retrieve only columns referenced by this board
+  // that also explicitly belong to this board.
+  const columns = await ColumnModel.find({
+    _id: { $in: boardDoc.columns },
+    boardId: boardDoc._id,
+  })
+    .sort({ order: 1 })
+    .lean();
+
+  const columnIds = columns.map((column) => column._id);
+
+  // Retrieve only applications belonging to this user and board,
+  // and referencing one of the verified columns.
+  const applications = await JobApplicationModel.find({
+    columnId: { $in: columnIds },
+    boardId: boardDoc._id,
+    userId,
+  })
+    .sort({ order: 1, _id: 1 })
+    .lean();
+
+  // Group applications by their column ID.
+  const applicationsByColumn = new Map<
+    string,
+    typeof applications
+  >();
+
+  for (const application of applications) {
+    const columnId = String(application.columnId);
+
+    const existingApplications =
+      applicationsByColumn.get(columnId) ?? [];
+
+    existingApplications.push(application);
+
+    applicationsByColumn.set(columnId, existingApplications);
+  }
+
+  // Reconstruct the board in the shape expected by KanbanBoard.
+  const populatedBoard = {
+    ...boardDoc,
+    columns: columns.map((column) => ({
+      ...column,
+      jobApplications:
+        applicationsByColumn.get(String(column._id)) ?? [],
+    })),
+  };
+
+  return JSON.parse(JSON.stringify(populatedBoard)) as Board;
 }
 
 async function getOrInitializeBoard(userId: string) {
