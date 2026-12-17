@@ -1,4 +1,3 @@
-// app/layout.tsx
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans } from "next/font/google";
 import "./globals.css";
@@ -6,7 +5,10 @@ import { cn } from "@/lib/utils";
 import { Toaster } from "react-hot-toast";
 import Navbar from "@/components/navbar";
 
-const notoSansHeading = Noto_Sans({ subsets: ["latin"], variable: "--font-heading" });
+const notoSansHeading = Noto_Sans({
+  subsets: ["latin"],
+  variable: "--font-heading",
+});
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,8 +21,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Job Application Tracker | Organize Your Career Search",
-  description: "Track your job applications, interviews, and offers in one streamlined visual workspace.",
+  title: {
+    default: "NextRoleHQ | Your Career Search, Under Control",
+    template: "%s | NextRoleHQ",
+  },
+  description:
+    "NextRoleHQ is your personal career management workspace. Organize job applications, track interviews, manage follow-ups, and stay on top of your career opportunities.",
+  applicationName: "NextRoleHQ",
 };
 
 export const viewport: Viewport = {
@@ -36,10 +43,19 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("h-full", "antialiased", geistSans.variable, geistMono.variable, notoSansHeading.variable)}
+      className={cn(
+        "h-full",
+        "antialiased",
+        geistSans.variable,
+        geistMono.variable,
+        notoSansHeading.variable
+      )}
     >
       <body className="min-h-full flex flex-col bg-white text-gray-900 overflow-x-hidden">
-        <Toaster position="bottom-right" toastOptions={{ duration: 3500 }}/>
+        <Toaster
+          position="bottom-right"
+          toastOptions={{ duration: 3500 }}
+        />
         <Navbar />
         {children}
       </body>

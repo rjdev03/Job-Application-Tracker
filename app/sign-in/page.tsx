@@ -1,7 +1,14 @@
 "use client";
 
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
-import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -14,24 +21,24 @@ import toast from "react-hot-toast";
 export default function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-    
+
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-    
+
   const router = useRouter();
-    
+
   async function handleSubmit(e: React.SubmitEvent) {
     e.preventDefault();
-    
+
     setError("");
     setLoading(true);
-    
+
     try {
       const result = await signIn.email({
         email,
         password,
       });
-      
+
       if (result.error) {
         setError(result.error.message ?? "Failed to sign in");
         toast.error(result.error.message ?? "Failed to sign in");
@@ -45,7 +52,7 @@ export default function SignIn() {
       setLoading(false);
     }
   }
-  
+
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center bg-slate-50/60 px-4 py-8 sm:px-6">
       {/* Background Gradient Accent */}
@@ -57,8 +64,10 @@ export default function SignIn() {
             <CardTitle className="text-2xl font-bold tracking-tight text-gray-900">
               Welcome back
             </CardTitle>
+
             <CardDescription className="text-sm text-gray-600 mt-1">
-              Sign into your account to start tracking your job applications
+              Sign in to your NextRoleHQ workspace and continue managing your
+              career opportunities.
             </CardDescription>
           </div>
         </CardHeader>
@@ -73,9 +82,13 @@ export default function SignIn() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+              <Label
+                htmlFor="email"
+                className="text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
                 Email Address
               </Label>
+
               <Input
                 id="email"
                 type="email"
@@ -88,9 +101,13 @@ export default function SignIn() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+              <Label
+                htmlFor="password"
+                className="text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
                 Password
               </Label>
+
               <Input
                 id="password"
                 type="password"
@@ -112,14 +129,16 @@ export default function SignIn() {
             >
               {loading ? (
                 <span className="flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Signing in...
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Signing in...
                 </span>
               ) : (
                 "Sign In"
               )}
             </Button>
+
             <p className="text-center text-sm text-gray-600">
-              Don&#39;t have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Link
                 href="/sign-up"
                 className="font-semibold text-primary hover:underline transition-all"

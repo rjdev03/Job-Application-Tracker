@@ -1,12 +1,18 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Briefcase } from 'lucide-react';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuGroup } from './ui/dropdown-menu';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import SignOutButton from './sign-out-btn';
-import { useSession } from '@/lib/auth/auth-client';
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Briefcase } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+} from "./ui/dropdown-menu";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import SignOutButton from "./sign-out-btn";
+import { useSession } from "@/lib/auth/auth-client";
 
 export default function Navbar() {
   const { data: session } = useSession();
@@ -16,26 +22,31 @@ export default function Navbar() {
       <div className="container mx-auto flex h-16 items-center px-4 sm:px-6 justify-between">
         <Link
           href="/"
-          className="flex items-center gap-2 text-xl font-semibold text-primary tracking-tight">
+          className="flex items-center gap-2 text-xl font-semibold text-primary tracking-tight"
+        >
           <Briefcase />
-          <span>Job Tracker</span>
+          <span>NextRoleHQ</span>
         </Link>
+
         <div className="flex items-center gap-3">
           {session?.user ? (
             <>
               <Link href="/dashboard">
                 <Button
                   variant="ghost"
-                  className="text-sm font-medium text-gray-700 hover:text-gray-900">
+                  className="text-sm font-medium text-gray-700 hover:text-gray-900"
+                >
                   Dashboard
                 </Button>
               </Link>
+
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
                       variant="ghost"
-                      className="relative h-9 w-9 rounded-full ring-2 ring-transparent hover:ring-gray-200 transition-all">
+                      className="relative h-9 w-9 rounded-full ring-2 ring-transparent hover:ring-gray-200 transition-all"
+                    >
                       <Avatar className="h-9 w-9">
                         <AvatarFallback className="bg-primary font-semibold text-white">
                           {session.user.name[0].toUpperCase()}
@@ -44,6 +55,7 @@ export default function Navbar() {
                     </Button>
                   }
                 />
+
                 <DropdownMenuContent className="w-56" align="end">
                   <DropdownMenuGroup>
                     <DropdownMenuLabel className="font-normal">
@@ -57,6 +69,7 @@ export default function Navbar() {
                       </div>
                     </DropdownMenuLabel>
                   </DropdownMenuGroup>
+
                   <SignOutButton />
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -65,11 +78,13 @@ export default function Navbar() {
             <>
               <Link href="/sign-in">
                 <Button
-                  variant='ghost'
-                  className="text-sm font-medium shadow-sm">
+                  variant="ghost"
+                  className="text-sm font-medium shadow-sm"
+                >
                   Log In
                 </Button>
               </Link>
+
               <Link href="/sign-up">
                 <Button className="bg-primary hover:bg-primary/90 text-sm font-medium transition-all">
                   Sign Up

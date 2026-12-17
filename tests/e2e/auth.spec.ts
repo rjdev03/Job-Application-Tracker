@@ -7,12 +7,12 @@ test.describe("Authentication", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: "A better way to track your job applications.",
+        name: "Your career search, under control.",
       })
     ).toBeVisible();
 
     await expect(
-      page.getByRole("link", { name: "Start for free" })
+      page.getByRole("link", { name: "Get started for free" })
     ).toHaveAttribute("href", "/sign-up");
   });
 
@@ -68,9 +68,12 @@ test.describe("Authentication", () => {
     await page.getByLabel("Email Address").fill(account.email);
     await page.getByLabel("Password").fill(account.password);
 
-    await page.locator("form").getByRole("button", {
-      name: "Sign In",
-    }).click();
+    await page
+      .locator("form")
+      .getByRole("button", {
+        name: "Sign In",
+      })
+      .click();
 
     await expect(page).toHaveURL(/\/dashboard$/);
 

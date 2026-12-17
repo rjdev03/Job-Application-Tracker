@@ -1,6 +1,14 @@
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { ArrowRight, Briefcase, TrendingUp, CheckCircle2, Sparkles, ShieldCheck, Zap } from 'lucide-react';
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import {
+  ArrowRight,
+  Briefcase,
+  TrendingUp,
+  CheckCircle2,
+  Sparkles,
+  ShieldCheck,
+  Zap,
+} from "lucide-react";
 import ImageTabs from "@/components/image-tabs";
 
 export default function Home() {
@@ -11,30 +19,36 @@ export default function Home() {
         <section className="relative overflow-hidden py-16 sm:py-24 md:py-32">
           {/* Subtle Ambient Background Gradients */}
           <div className="absolute top-0 left-1/2 -z-10 h-100 w-150 -translate-x-1/2 rounded-full bg-primary/5 blur-3xl pointer-events-none" />
-          
+
           <div className="container mx-auto px-4">
             <div className="mx-auto max-w-3xl text-center">
               {/* Product Badge */}
               <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3.5 py-1.5 text-xs sm:text-sm font-medium text-primary">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>The modern job search dashboard</span>
+                <span>Your personal career management workspace</span>
               </div>
 
               {/* Main Headline */}
               <h1 className="mb-6 text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-gray-900 leading-[1.15]">
-                A better way to track your <span className="text-primary">job applications.</span>
+                Your career search,
+                <span className="text-primary"> under control.</span>
               </h1>
 
               {/* Subtitle */}
               <p className="mb-8 sm:mb-10 text-base sm:text-lg md:text-xl text-gray-600 leading-relaxed max-w-2xl mx-auto">
-                Capture, organize, and manage your job applications in one centralized workspace. Say goodbye to messy spreadsheets.
+                Bring your job applications and career opportunities together
+                in one organized workspace. Stay focused, track your progress,
+                and take the next step with confidence.
               </p>
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">
                 <Link href="/sign-up">
-                  <Button size="lg" className="h-12 px-5 text-base font-semibold transition-all">
-                    <span className='mb-0.5'>Start for free</span> 
+                  <Button
+                    size="lg"
+                    className="h-12 px-5 text-base font-semibold transition-all"
+                  >
+                    <span className="mb-0.5">Get started for free</span>
                     <ArrowRight className="ml-1 h-4 w-4" />
                   </Button>
                 </Link>
@@ -43,10 +57,12 @@ export default function Home() {
               {/* Trust Indicators */}
               <div className="flex items-center justify-center gap-6 text-xs sm:text-sm text-gray-500 font-medium">
                 <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" /> Free Forever
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                  Free Forever
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Zap className="h-4 w-4 text-amber-500" /> 2-Minute Setup
+                  <Zap className="h-4 w-4 text-amber-500" />
+                  2-Minute Setup
                 </span>
               </div>
             </div>
@@ -61,10 +77,11 @@ export default function Home() {
           <div className="container mx-auto px-4 sm:px-6">
             <div className="mx-auto max-w-3xl text-center mb-12 sm:mb-16">
               <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight mb-3">
-                Everything you need to land your next role
+                Take charge of your career search
               </h2>
               <p className="text-gray-600 text-sm sm:text-base">
-                Streamline your workflow with tools designed specifically for job seekers.
+                Keep your opportunities organized and your job search moving
+                forward with one focused workspace.
               </p>
             </div>
 
@@ -74,10 +91,11 @@ export default function Home() {
                   <Briefcase className="h-6 w-6" />
                 </div>
                 <h3 className="mb-2 text-xl font-semibold text-gray-900">
-                  Organize Applications
+                  Organize Opportunities
                 </h3>
                 <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
-                  Create custom boards and columns to track your applications dynamically at every stage.
+                  Keep your job applications organized with boards and
+                  customizable stages that fit your workflow.
                 </p>
               </div>
 
@@ -86,10 +104,11 @@ export default function Home() {
                   <TrendingUp className="h-6 w-6" />
                 </div>
                 <h3 className="mb-2 text-xl font-semibold text-gray-900">
-                  Track Progress
+                  Monitor Your Progress
                 </h3>
                 <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
-                  Monitor statuses from applied to interview to offer with clear visual status indicators.
+                  See where each opportunity stands and keep track of your
+                  progress throughout your career search.
                 </p>
               </div>
 
@@ -98,10 +117,11 @@ export default function Home() {
                   <CheckCircle2 className="h-6 w-6" />
                 </div>
                 <h3 className="mb-2 text-xl font-semibold text-gray-900">
-                  Centralized Info
+                  Stay Organized
                 </h3>
                 <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
-                  Keep job descriptions, contact emails, and interview notes linked in one single view.
+                  Keep important opportunity details and job-search
+                  information together in one convenient place.
                 </p>
               </div>
             </div>

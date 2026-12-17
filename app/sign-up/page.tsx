@@ -1,7 +1,14 @@
 "use client";
 
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
-import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -32,6 +39,7 @@ export default function SignUp() {
         email,
         password,
       });
+
       if (result.error) {
         setError(result.error.message ?? "Failed to sign up");
         toast.error(result.error.message ?? "Failed to sign up");
@@ -45,7 +53,7 @@ export default function SignUp() {
       setLoading(false);
     }
   }
-  
+
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center bg-slate-50/60 px-4 py-8 sm:px-6">
       {/* Background Gradient Accent */}
@@ -55,10 +63,12 @@ export default function SignUp() {
         <CardHeader className="space-y-3 text-center sm:text-left pt-8 px-6 sm:px-8">
           <div>
             <CardTitle className="text-2xl font-bold tracking-tight text-gray-900">
-              Create an account
+              Create your account
             </CardTitle>
+
             <CardDescription className="text-sm text-gray-600 mt-1">
-              Start tracking and organizing your job applications today
+              Join NextRoleHQ and bring your career opportunities together
+              in one organized workspace.
             </CardDescription>
           </div>
         </CardHeader>
@@ -73,9 +83,13 @@ export default function SignUp() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="name" className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+              <Label
+                htmlFor="name"
+                className="text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
                 Full Name
               </Label>
+
               <Input
                 id="name"
                 type="text"
@@ -88,9 +102,13 @@ export default function SignUp() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+              <Label
+                htmlFor="email"
+                className="text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
                 Email Address
               </Label>
+
               <Input
                 id="email"
                 type="email"
@@ -103,9 +121,13 @@ export default function SignUp() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+              <Label
+                htmlFor="password"
+                className="text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
                 Password
               </Label>
+
               <Input
                 id="password"
                 type="password"
@@ -127,12 +149,14 @@ export default function SignUp() {
             >
               {loading ? (
                 <span className="flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Creating account...
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creating account...
                 </span>
               ) : (
                 "Sign Up"
               )}
             </Button>
+
             <p className="text-center text-sm text-gray-600">
               Already have an account?{" "}
               <Link

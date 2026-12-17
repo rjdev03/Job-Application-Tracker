@@ -4,7 +4,7 @@ import connectDB from "@/lib/db";
 import { Board as BoardModel } from "@/lib/models";
 import ColumnModel from "@/lib/models/column";
 import JobApplicationModel from "@/lib/models/job-application";
-import { Board } from "@/lib/models/models.types"; 
+import { Board } from "@/lib/models/models.types";
 import { initializeUserBoard } from "@/lib/init-user-board";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -105,9 +105,14 @@ async function DashboardPage() {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
             <AlertCircle className="h-6 w-6" />
           </div>
-          <h2 className="mb-2 text-lg font-semibold text-gray-900">Failed to load board</h2>
+
+          <h2 className="mb-2 text-lg font-semibold text-gray-900">
+            Failed to load your workspace
+          </h2>
+
           <p className="text-sm text-gray-600">
-            We couldn&#39;t retrieve your job application board. Please refresh the page or try again later.
+            We couldn&apos;t retrieve your career workspace. Please refresh
+            the page or try again later.
           </p>
         </div>
       </div>
@@ -124,12 +129,15 @@ async function DashboardPage() {
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
                 {board.name}
               </h1>
+
               <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                Active Board
+                Active Workspace
               </span>
             </div>
+
             <p className="mt-1 text-xs sm:text-sm text-gray-500">
-              Manage and track your job applications across every stage
+              Organize your opportunities and manage every stage of your
+              career search.
             </p>
           </div>
         </div>
@@ -157,7 +165,10 @@ function DashboardSkeleton() {
         {/* Board Skeleton Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((col) => (
-            <div key={col} className="rounded-xl border border-gray-200 bg-white/60 p-4 h-125 flex flex-col gap-3">
+            <div
+              key={col}
+              className="rounded-xl border border-gray-200 bg-white/60 p-4 h-125 flex flex-col gap-3"
+            >
               <div className="h-6 w-32 animate-pulse rounded bg-gray-200 mb-2" />
               <div className="h-24 w-full animate-pulse rounded-lg bg-gray-100" />
               <div className="h-24 w-full animate-pulse rounded-lg bg-gray-100" />
